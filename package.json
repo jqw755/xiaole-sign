@@ -1,0 +1,43 @@
+{
+  "name": "xiaolesign",
+  "version": "1.0.0",
+  "description": "乐意欧便签 - 桌面便签小软件",
+  "main": "electron/main.js",
+  "scripts": {
+    "setup:electron": "node scripts/setup-electron.js",
+    "postinstall": "node scripts/setup-electron.js",
+    "dev:renderer": "vite",
+    "dev:electron": "wait-on http://localhost:5173 && cross-env NODE_ENV=development ELECTRON_OVERRIDE_DIST_PATH=.electron-bin/v42.3.3 electron .",
+    "dev": "concurrently -k \"npm run dev:renderer\" \"npm run dev:electron\"",
+    "build:renderer": "vue-tsc --noEmit && vite build",
+    "build": "npm run build:renderer && electron-builder"
+  },
+  "dependencies": {
+    "pinia": "^3.0.2",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.3",
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
+    "electron": "^42.3.3",
+    "electron-builder": "^25.1.8",
+    "less": "^4.6.4",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.4",
+    "vue-tsc": "^2.2.0",
+    "wait-on": "^8.0.3"
+  },
+  "build": {
+    "appId": "com.xiaole.sign",
+    "productName": "乐意欧便签",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "dist-renderer/**/*"
+    ]
+  }
+}
