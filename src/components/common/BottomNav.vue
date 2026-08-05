@@ -5,36 +5,24 @@
       :class="{ active: activeRoute === 'list' }"
       @click="$router.push('/')"
     >
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-        <rect x="3" y="3" width="7" height="7" rx="1.5" :stroke="activeRoute === 'list' ? '#4A90D9' : '#777'" stroke-width="2"/>
-        <rect x="14" y="3" width="7" height="7" rx="1.5" :stroke="activeRoute === 'list' ? '#4A90D9' : '#777'" stroke-width="2"/>
-        <rect x="3" y="14" width="7" height="7" rx="1.5" :stroke="activeRoute === 'list' ? '#4A90D9' : '#777'" stroke-width="2"/>
-        <rect x="14" y="14" width="7" height="7" rx="1.5" :stroke="activeRoute === 'list' ? '#4A90D9' : '#777'" stroke-width="2"/>
-      </svg>
-      <span>便签</span>
+      <AppIcon name="底部导航「便签」" :size="24" :color="activeRoute === 'list' ? '#4A90D9' : '#777'" />
+      <span>{{ t('nav_notes') }}</span>
     </div>
     <div
       class="nav-item"
       :class="{ active: activeRoute === 'category' }"
       @click="$router.push('/category')"
     >
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-        <path d="M3 7L10 4L21 8L14 12L3 7Z" :stroke="activeRoute === 'category' ? '#4A90D9' : '#777'" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M3 7V16L14 20V11" :stroke="activeRoute === 'category' ? '#4A90D9' : '#777'" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M14 12L21 8V17L14 20V12Z" :stroke="activeRoute === 'category' ? '#4A90D9' : '#777'" stroke-width="2" stroke-linejoin="round"/>
-      </svg>
-      <span>分类</span>
+      <AppIcon name="底部导航「分类」" :size="24" :color="activeRoute === 'category' ? '#4A90D9' : '#777'" />
+      <span>{{ t('nav_category') }}</span>
     </div>
     <div
       class="nav-item"
       :class="{ active: activeRoute === 'settings' }"
       @click="$router.push('/settings')"
     >
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-        <circle cx="12" cy="12" r="3" :stroke="activeRoute === 'settings' ? '#4A90D9' : '#777'" stroke-width="2"/>
-        <path d="M12 1V5M12 19V23M5 12H1M23 12H19M5.5 5.5L8 8M16 16L18.5 18.5M5.5 18.5L8 16M18.5 5.5L16 8" :stroke="activeRoute === 'settings' ? '#4A90D9' : '#777'" stroke-width="2" stroke-linecap="round"/>
-      </svg>
-      <span>设置</span>
+      <AppIcon name="底部导航「设置」" :size="24" :color="activeRoute === 'settings' ? '#4A90D9' : '#777'" />
+      <span>{{ t('nav_settings') }}</span>
     </div>
   </div>
 </template>
@@ -42,9 +30,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { useI18n } from '@/locales'
+import AppIcon from '@/components/common/AppIcon.vue'
 
 const route = useRoute()
 const activeRoute = computed(() => route.name as string)
+const { t } = useI18n()
 </script>
 
 <style scoped>
@@ -55,8 +46,8 @@ const activeRoute = computed(() => route.name as string)
   width: 100%;
   height: 60px;
   padding: 8px 0;
-  background: #fff;
-  border-top: 1px solid #f0f0f0;
+  background: var(--bg-header);
+  border-top: 1px solid var(--border-light);
   position: fixed;
   bottom: 0;
   z-index: 999;
@@ -74,7 +65,7 @@ const activeRoute = computed(() => route.name as string)
 
 .nav-item span {
   font-size: 11px;
-  color: #777;
+  color: var(--text-muted);
 }
 
 .nav-item.active span {

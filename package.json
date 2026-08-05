@@ -1,7 +1,7 @@
 {
   "name": "xiaolesign",
   "version": "1.0.0",
-  "description": "乐意欧便签 - 桌面便签小软件",
+  "description": "小乐签 - 桌面便签软件",
   "main": "electron/main.js",
   "scripts": {
     "setup:electron": "node scripts/setup-electron.js",
@@ -31,13 +31,30 @@
   },
   "build": {
     "appId": "com.xiaole.sign",
-    "productName": "乐意欧便签",
+    "productName": "小乐签",
     "directories": {
       "output": "dist"
     },
+    "electronDist": ".electron-bin/v42.3.3",
+    "asar": false,
     "files": [
       "electron/**/*",
       "dist-renderer/**/*"
-    ]
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": "nsis",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "小乐签"
+    },
+    "mac": {
+      "icon": "build/icon.png"
+    }
   }
 }

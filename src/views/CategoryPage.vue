@@ -1,18 +1,14 @@
 <template>
   <div class="page_container category-page">
-    <TopBar title="分类管理">
+    <TopBar :title="t('title_category')">
       <template #left>
         <button class="back-btn" @click="$router.push('/')">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-            <path d="M15 18L9 12L15 6" stroke="#333" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
+          <AppIcon name="顶栏返回箭头" :size="20" color="#333" />
         </button>
       </template>
       <template #right>
         <button class="icon-btn" @click="openAddDialog">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-            <path d="M12 5V19M5 12H19" stroke="#4A90D9" stroke-width="2" stroke-linecap="round"/>
-          </svg>
+          <AppIcon name="新建分类「+」" :size="20" color="#4A90D9" />
         </button>
       </template>
     </TopBar>
@@ -28,14 +24,16 @@
         <div class="cat-left">
           <div class="cat-color-dot" :style="{ backgroundColor: cat.color }"></div>
           <span class="cat-name">{{ cat.name }}</span>
-          <span class="cat-count">{{ notesStore.getNotesByCategory(cat.id).length }} 条</span>
+          <span class="cat-count">{{ notesStore.getNotesByCategory(cat.id).length }} {{ t('cat_count_suffix') }}</span>
         </div>
         <div class="cat-actions">
-          <button class="cat-action-btn" @click.stop="startEdit(cat)">✏️</button>
-          <button class="cat-action-btn" @click.stop="confirmDelete(cat)">🗑</button>
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <path d="M6 4L10 8L6 12" stroke="#ccc" stroke-width="2" stroke-linecap="round"/>
-          </svg>
+          <button class="cat-action-btn" @click.stop="startEdit(cat)">
+            <AppIcon name="编辑" :size="16" color="#999" />
+          </button>
+          <button class="cat-action-btn" @click.stop="confirmDelete(cat)">
+            <AppIcon name="删除" :size="16" color="#999" />
+          </button>
+          <AppIcon name="置行右侧箭头" :size="14" color="#ccc" />
         </div>
       </div>
     </div>
@@ -43,7 +41,7 @@
     <!-- 分类下的便签 -->
     <div v-if="selectedCategoryId" class="notes-section">
       <div class="section-title">
-        {{ currentCategoryName }} 下的便签
+        {{ currentCategoryName }} {{ t('cat_notes_under') }}
       </div>
       <NoteCard
         v-for="note in categoryNotes"
@@ -51,27 +49,27 @@
         :note="note"
         @click="goEdit(note)"
       />
-      <div v-if="categoryNotes.length === 0" class="empty-state">该分类下还没有便签</div>
+      <div v-if="categoryNotes.length === 0" class="empty-state">{{ t('cat_empty') }}</div>
     </div>
 
     <!-- Dialog -->
     <Teleport to="body">
       <div v-if="dialogVisible" class="dialog-overlay" @click.self="closeDialog">
         <div class="dialog">
-          <h3>{{ editingCategory ? '编辑分类' : '新建分类' }}</h3>
+          <h3>{{ editingCategory ? t('dialog_edit_cat') : t('dialog_new_cat') }}</h3>
           <input
             v-model="dialogName"
             class="dialog-input"
-            placeholder="分类名称"
+            :placeholder="t('cat_name_placeholder')"
             @keyup.enter="confirmAdd"
           />
           <div class="color-picker-row">
-            <span class="color-label">颜色</span>
+            <span class="color-label">{{ t('label_color').replace('🎨 ', '') }}</span>
             <input type="color" v-model="dialogColor" class="dialog-color" />
           </div>
           <div class="dialog-actions">
-            <button class="dialog-btn cancel" @click="closeDialog">取消</button>
-            <button class="dialog-btn confirm" @click="confirmAdd">确定</button>
+            <button class="dialog-btn cancel" @click="closeDialog">{{ t('cancel') }}</button>
+            <button class="dialog-btn confirm" @click="confirmAdd">{{ t('confirm') }}</button>
           </div>
         </div>
       </div>
@@ -85,13 +83,16 @@
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useNotesStore } from '@/stores/notesStore'
+import { useI18n } from '@/locales'
 import TopBar from '@/components/common/TopBar.vue'
 import BottomNav from '@/components/common/BottomNav.vue'
 import NoteCard from '@/components/common/NoteCard.vue'
+import AppIcon from '@/components/common/AppIcon.vue'
 import type { Note, Category } from '@/types'
 
 const router = useRouter()
 const notesStore = useNotesStore()
+const { t } = useI18n()
 
 const dialogVisible = ref(false)
 const editingCategory = ref<Category | null>(null)
@@ -176,7 +177,7 @@ function goEdit(note: Note) {
 }
 
 .category-list {
-  background: #fff;
+  background: var(--bg-group);
   margin: 8px 0;
 }
 
@@ -190,11 +191,11 @@ function goEdit(note: Note) {
 }
 
 .category-item:hover {
-  background: #f9f9f9;
+  background: var(--border-light);
 }
 
 .category-item + .category-item {
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--border-light);
 }
 
 .cat-left {
@@ -210,14 +211,14 @@ function goEdit(note: Note) {
 }
 
 .cat-name {
-  font-size: 15px;
-  color: #333;
+  font-size: var(--font-card-title);
+  color: var(--text-primary);
   font-weight: 500;
 }
 
 .cat-count {
   font-size: 12px;
-  color: #aaa;
+  color: var(--text-muted);
   margin-left: 4px;
 }
 
@@ -248,14 +249,14 @@ function goEdit(note: Note) {
 .section-title {
   font-size: 14px;
   font-weight: 600;
-  color: #999;
+  color: var(--text-muted);
   margin-bottom: 12px;
 }
 
 .empty-state {
   text-align: center;
   padding: 40px 20px;
-  color: #bbb;
+  color: var(--text-placeholder);
   font-size: 14px;
 }
 
@@ -280,7 +281,7 @@ function goEdit(note: Note) {
 }
 
 .dialog {
-  background: #fff;
+  background: var(--bg-card);
   border-radius: 16px;
   padding: 24px;
   width: 300px;
@@ -289,21 +290,23 @@ function goEdit(note: Note) {
 .dialog h3 {
   font-size: 18px;
   margin-bottom: 16px;
-  color: #333;
+  color: var(--text-primary);
 }
 
 .dialog-input {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--border-input);
   border-radius: 8px;
   font-size: 14px;
   outline: none;
   margin-bottom: 12px;
+  background: var(--bg-input);
+  color: var(--text-primary);
 }
 
 .dialog-input:focus {
-  border-color: #4A90D9;
+  border-color: var(--accent);
 }
 
 .color-picker-row {
@@ -315,7 +318,7 @@ function goEdit(note: Note) {
 
 .color-label {
   font-size: 14px;
-  color: #666;
+  color: var(--text-secondary);
 }
 
 .dialog-color {
@@ -342,12 +345,12 @@ function goEdit(note: Note) {
 }
 
 .dialog-btn.cancel {
-  background: #f0f0f0;
-  color: #666;
+  background: var(--border-light);
+  color: var(--text-secondary);
 }
 
 .dialog-btn.confirm {
-  background: #4A90D9;
+  background: var(--accent);
   color: #fff;
 }
 </style>

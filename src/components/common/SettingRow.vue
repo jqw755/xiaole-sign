@@ -1,22 +1,24 @@
 <template>
   <div class="setting-row" @click="$emit('click')">
     <div class="setting-left">
-      <span class="setting-icon" v-html="icon"></span>
+      <AppIcon v-if="iconName" :name="iconName" :size="18" class="setting-icon" />
+      <span v-else class="setting-icon" v-html="icon"></span>
       <span class="setting-label">{{ label }}</span>
     </div>
     <div class="setting-right">
       <span v-if="value" class="setting-value">{{ value }}</span>
       <slot name="control" />
-      <svg v-if="showArrow" width="16" height="16" viewBox="0 0 16 16" fill="none">
-        <path d="M6 4L10 8L6 12" stroke="#ccc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
+      <AppIcon v-if="showArrow" name="置行右侧箭头" :size="14" color="#ccc" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/common/AppIcon.vue'
+
 defineProps<{
-  icon: string
+  icon?: string
+  iconName?: string
   label: string
   value?: string
   showArrow?: boolean
@@ -33,17 +35,17 @@ defineEmits<{
   align-items: center;
   justify-content: space-between;
   padding: 14px 16px;
-  background: #fff;
+  background: var(--bg-group);
   cursor: pointer;
   transition: background 0.15s;
 }
 
 .setting-row:hover {
-  background: #f9f9f9;
+  background: var(--border-light);
 }
 
 .setting-row + .setting-row {
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--border-light);
 }
 
 .setting-left {
@@ -58,23 +60,28 @@ defineEmits<{
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #666;
+  color: var(--text-secondary);
   font-size: 18px;
 }
 
 .setting-label {
-  font-size: 15px;
-  color: #333;
+  font-size: var(--font-card-title);
+  color: var(--text-primary);
 }
 
 .setting-right {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  max-width: 60%;
 }
 
 .setting-value {
   font-size: 14px;
-  color: #999;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

@@ -1,12 +1,9 @@
 <template>
   <div class="page_container list-page">
-    <TopBar title="我的便签">
+    <TopBar :title="t('title_my_notes')">
       <template #right>
         <button class="icon-btn" @click="showSearch = !showSearch">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-            <circle cx="11" cy="11" r="7" stroke="#666" stroke-width="2"/>
-            <path d="M16.5 16.5L21 21" stroke="#666" stroke-width="2" stroke-linecap="round"/>
-          </svg>
+          <AppIcon name="顶栏搜索放大镜" :size="20" color="#666" />
         </button>
       </template>
     </TopBar>
@@ -16,7 +13,7 @@
       <input
         v-model="searchQuery"
         type="text"
-        placeholder="搜索便签..."
+        :placeholder="t('search_placeholder')"
         class="search-input"
         autofocus
       />
@@ -24,7 +21,7 @@
 
     <!-- 置顶内容 -->
     <div v-if="filteredPinned.length > 0" class="section">
-      <div class="section-title">📌 置顶内容</div>
+      <div class="section-title">{{ t('section_pinned') }}</div>
       <NoteCard
         v-for="note in filteredPinned"
         :key="note.id"
@@ -40,18 +37,18 @@
       class="show-more"
       @click="showAllPinned = !showAllPinned"
     >
-      <span>{{ showAllPinned ? '收起' : `查看更多 (${notesStore.pinnedNotes.length})` }}</span>
-      <svg
-        width="16" height="16" viewBox="0 0 16 16" fill="none"
+      <span>{{ showAllPinned ? t('collapse') : `${t('show_more')} (${notesStore.pinnedNotes.length})` }}</span>
+      <AppIcon
+        name="查看更多箭头"
+        :size="16"
+        color="#999"
         :style="{ transform: showAllPinned ? 'rotate(180deg)' : '' }"
-      >
-        <path d="M4 6L8 10L12 6" stroke="#999" stroke-width="2" stroke-linecap="round"/>
-      </svg>
+      />
     </div>
 
     <!-- 最近便签 -->
     <div class="section">
-      <div class="section-title">🕐 最近便签</div>
+      <div class="section-title">{{ t('section_recent') }}</div>
       <NoteCard
         v-for="note in filteredRecent"
         :key="note.id"
@@ -59,16 +56,17 @@
         @click="goEdit(note)"
         @pin="handleTogglePin"
       />
-      <div v-if="filteredRecent.length === 0" class="empty-state">
-        <p>还没有便签，点击右下角 + 新建</p>
+      <div v-if="filteredRecent.length === 0 && !isSearching" class="empty-state">
+        <p>{{ t('empty_no_notes') }}</p>
+      </div>
+      <div v-if="filteredRecent.length === 0 && isSearching" class="empty-state">
+        <p>{{ t('search_empty') }}</p>
       </div>
     </div>
 
     <!-- FAB 新建按钮 -->
     <button class="fab" @click="createNote">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-        <path d="M12 5V19M5 12H19" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
-      </svg>
+      <AppIcon name="右下角 FAB 新建" :size="24" color="#fff" />
     </button>
 
     <BottomNav />
@@ -79,17 +77,22 @@
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useNotesStore } from '@/stores/notesStore'
+import { useI18n } from '@/locales'
 import TopBar from '@/components/common/TopBar.vue'
 import BottomNav from '@/components/common/BottomNav.vue'
 import NoteCard from '@/components/common/NoteCard.vue'
+import AppIcon from '@/components/common/AppIcon.vue'
 import type { Note } from '@/types'
 
 const router = useRouter()
 const notesStore = useNotesStore()
+const { t } = useI18n()
 
 const showSearch = ref(false)
 const searchQuery = ref('')
 const showAllPinned = ref(false)
+
+const isSearching = computed(() => showSearch.value && !!searchQuery.value.trim())
 
 const filteredPinned = computed(() => {
   let list = showAllPinned.value
@@ -130,21 +133,23 @@ function createNote() {
 <style scoped>
 .search-bar {
   padding: 8px 16px;
-  background: #fff;
+  background: var(--bg-header);
 }
 
 .search-input {
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--border-input);
   border-radius: 8px;
   font-size: 14px;
   outline: none;
+  background: var(--bg-input);
+  color: var(--text-primary);
   transition: border-color 0.2s;
 }
 
 .search-input:focus {
-  border-color: #4A90D9;
+  border-color: var(--accent);
 }
 
 .section {
@@ -154,7 +159,7 @@ function createNote() {
 .section-title {
   font-size: 14px;
   font-weight: 600;
-  color: #999;
+  color: var(--text-muted);
   margin-bottom: 12px;
 }
 
@@ -165,7 +170,7 @@ function createNote() {
   gap: 4px;
   padding: 4px 16px 16px;
   font-size: 13px;
-  color: #999;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
@@ -176,7 +181,7 @@ function createNote() {
 .empty-state {
   text-align: center;
   padding: 40px 20px;
-  color: #bbb;
+  color: var(--text-placeholder);
   font-size: 14px;
 }
 
@@ -187,7 +192,7 @@ function createNote() {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: #4A90D9;
+  background: var(--accent);
   border: none;
   color: #fff;
   cursor: pointer;
@@ -201,6 +206,7 @@ function createNote() {
 
 .fab:hover {
   transform: scale(1.05);
+  background: var(--accent-hover);
   box-shadow: 0 6px 16px rgba(74, 144, 217, 0.5);
 }
 

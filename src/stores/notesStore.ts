@@ -2,23 +2,11 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { Note, Category } from '@/types'
 import { DEFAULT_CATEGORIES } from '@/types'
-import { loadNotesFromFile, saveNotesToFile } from '@/utils/storage'
+import { loadNotesFromFile, saveNotesToFile, loadCategoriesFromFile, saveCategoriesToFile } from '@/utils/storage'
 
 export const useNotesStore = defineStore('notes', () => {
   const notes = ref<Note[]>([])
   const categories = ref<Category[]>(DEFAULT_CATEGORIES)
-
-  const pinnedNotes = computed(() =>
-    notes.value
-      .filter((n) => n.pinned)
-      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-  )
-
-  const recentNotes = computed(() =>
-    notes.value
-      .filter((n) => !n.pinned)
-      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-  )
 
   async function loadNotes() {
     const data = await loadNotesFromFile()
@@ -27,9 +15,40 @@ export const useNotesStore = defineStore('notes', () => {
     }
   }
 
+  async function loadCategories() {
+    const data = await loadCategoriesFromFile()
+    if (data && Array.isArray(data)) {
+      categories.value = data
+    }
+  }
+
   async function saveNotes() {
     await saveNotesToFile(notes.value)
   }
+
+  async function saveCategories() {
+    await saveCategoriesToFile(categories.value)
+  }
+
+  const activeNotes = computed(() => notes.value.filter((n) => !n.deletedAt))
+
+  const pinnedNotes = computed(() =>
+    activeNotes.value
+      .filter((n) => n.pinned)
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+  )
+
+  const recentNotes = computed(() =>
+    activeNotes.value
+      .filter((n) => !n.pinned)
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+  )
+
+  const trashedNotes = computed(() =>
+    notes.value
+      .filter((n) => n.deletedAt)
+      .sort((a, b) => new Date(b.deletedAt!).getTime() - new Date(a.deletedAt!).getTime())
+  )
 
   function getNoteById(id: string): Note | undefined {
     return notes.value.find((n) => n.id === id)
@@ -48,8 +67,34 @@ export const useNotesStore = defineStore('notes', () => {
     }
   }
 
+  // 软删除：移入回收站
   async function deleteNote(id: string) {
+    const note = notes.value.find((n) => n.id === id)
+    if (note) {
+      note.deletedAt = new Date().toISOString()
+      await saveNotes()
+    }
+  }
+
+  // 从回收站恢复
+  async function restoreNote(id: string) {
+    const note = notes.value.find((n) => n.id === id)
+    if (note) {
+      note.deletedAt = undefined
+      note.updatedAt = new Date().toISOString()
+      await saveNotes()
+    }
+  }
+
+  // 彻底删除
+  async function permanentDelete(id: string) {
     notes.value = notes.value.filter((n) => n.id !== id)
+    await saveNotes()
+  }
+
+  // 清空回收站
+  async function emptyTrash() {
+    notes.value = notes.value.filter((n) => !n.deletedAt)
     await saveNotes()
   }
 
@@ -63,13 +108,14 @@ export const useNotesStore = defineStore('notes', () => {
   }
 
   function getNotesByCategory(categoryId: string): Note[] {
-    return notes.value
+    return activeNotes.value
       .filter((n) => n.categoryId === categoryId)
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
   }
 
   async function addCategory(cat: Category) {
     categories.value.push(cat)
+    await saveCategories()
   }
 
   async function updateCategory(id: string, updates: Partial<Category>) {
@@ -82,6 +128,7 @@ export const useNotesStore = defineStore('notes', () => {
         }
       })
       await saveNotes()
+      await saveCategories()
     }
   }
 
@@ -94,19 +141,27 @@ export const useNotesStore = defineStore('notes', () => {
       }
     })
     await saveNotes()
+    await saveCategories()
   }
 
   return {
     notes,
     categories,
+    activeNotes,
     pinnedNotes,
     recentNotes,
+    trashedNotes,
     loadNotes,
     saveNotes,
+    loadCategories,
+    saveCategories,
     getNoteById,
     addNote,
     updateNote,
     deleteNote,
+    restoreNote,
+    permanentDelete,
+    emptyTrash,
     togglePin,
     getNotesByCategory,
     addCategory,

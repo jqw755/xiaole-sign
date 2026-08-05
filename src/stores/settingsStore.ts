@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { Settings } from '@/types'
-import { loadSettingsFromFile, saveSettingsToFile } from '@/utils/storage'
+import { loadSettingsFromFile, saveSettingsToFile, setOpenAtLogin } from '@/utils/storage'
 
 export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<Settings>({
@@ -10,7 +10,11 @@ export const useSettingsStore = defineStore('settings', () => {
     theme: 'light',
     fontSize: 'standard',
     autoSync: true,
-    backupFrequency: '每天'
+    backupFrequency: '每天',
+    minimizeToTray: true,
+    openAtLogin: false,
+    sortBy: 'recent',
+    windowAlwaysOnTop: false
   })
 
   async function loadSettings() {
@@ -23,6 +27,9 @@ export const useSettingsStore = defineStore('settings', () => {
   async function updateSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
     settings.value[key] = value
     await saveSettingsToFile(settings.value)
+    if (key === 'openAtLogin') {
+      await setOpenAtLogin(value as unknown as boolean)
+    }
   }
 
   return {

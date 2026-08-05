@@ -15,6 +15,8 @@ export interface Note {
   createdAt: string
   updatedAt: string
   todoList?: TodoItem[]
+  reminder?: string
+  deletedAt?: string
 }
 
 export interface Category {
@@ -30,6 +32,10 @@ export interface Settings {
   fontSize: 'small' | 'standard' | 'large'
   autoSync: boolean
   backupFrequency: '每天' | '每周' | '每月'
+  minimizeToTray: boolean
+  openAtLogin: boolean
+  sortBy: 'recent' | 'created' | 'title'
+  windowAlwaysOnTop: boolean
 }
 
 export const NOTE_COLORS: Record<string, string> = {
