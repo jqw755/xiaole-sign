@@ -115,7 +115,6 @@
         contenteditable="true"
         @input="onInput"
         @paste="onPaste"
-        v-html="noteContent"
       ></div>
     </div>
 
@@ -189,8 +188,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useNotesStore } from '@/stores/notesStore'
 import { useI18n } from '@/locales'
 import { pickImage } from '@/utils/storage'
@@ -220,7 +219,6 @@ const newTodoText = ref('')
 const noteReminder = ref('')
 const lastSavedAt = ref('')
 const activeCommands = ref<Set<string>>(new Set())
-let autosaveTimer: ReturnType<typeof setTimeout> | null = null
 
 const formattedDate = computed(() => {
   let d = new Date()
@@ -239,7 +237,7 @@ function toLocalInput(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-onMounted(() => {
+onMounted(async () => {
   if (!isNew.value) {
     const note = notesStore.getNoteById(noteId.value)
     if (note) {
@@ -259,19 +257,35 @@ onMounted(() => {
   }
   window.addEventListener('keydown', onKeydown)
   document.addEventListener('selectionchange', updateActiveStates)
+  // 等模板渲染后把内容填充进 contenteditable（不再用 v-html，避免光标重置）
+  await nextTick()
+  fillEditor()
 })
+
+// 内容区在 todo/note 模式间切换时重建，切回 note 模式后重新填充内容
+watch(noteMode, async (mode) => {
+  if (mode === 'note') {
+    await nextTick()
+    fillEditor()
+  }
+})
+
+function fillEditor() {
+  if (editorRef.value && noteMode.value === 'note') {
+    editorRef.value.innerHTML = noteContent.value
+  }
+}
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('selectionchange', updateActiveStates)
-  if (autosaveTimer) clearTimeout(autosaveTimer)
 })
 
 function onKeydown(e: KeyboardEvent) {
-  // Ctrl/Cmd + S 保存
+  // Ctrl/Cmd + S 静默保存（不跳转），停留当前页
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
-    saveNote()
+    void saveSilently()
   }
 }
 
@@ -305,14 +319,13 @@ function onInput() {
   if (editorRef.value) {
     noteContent.value = editorRef.value.innerHTML
   }
-  scheduleAutosave()
 }
 
 function onPaste(e: ClipboardEvent) {
   e.preventDefault()
   const text = e.clipboardData?.getData('text/plain') || ''
   document.execCommand('insertText', false, text)
-  scheduleAutosave()
+  syncEditorContent()
 }
 
 function execCmd(command: string, value?: string) {
@@ -321,19 +334,14 @@ function execCmd(command: string, value?: string) {
     editorRef.value.focus()
   }
   updateActiveStates()
-  scheduleAutosave()
+  syncEditorContent()
 }
 
-function scheduleAutosave() {
-  if (autosaveTimer) clearTimeout(autosaveTimer)
-  autosaveTimer = setTimeout(() => {
-    if (isNew.value) {
-      saveNote()
-    } else {
-      // 已有便签：静默保存，不跳转
-      doSave(false)
-    }
-  }, 1500)
+// 同步 contenteditable 的 innerHTML 到 noteContent（工具栏命令不会触发 @input）
+function syncEditorContent() {
+  if (editorRef.value) {
+    noteContent.value = editorRef.value.innerHTML
+  }
 }
 
 function changeColor(e: Event) {
@@ -343,7 +351,7 @@ function changeColor(e: Event) {
   if (editorRef.value) {
     editorRef.value.focus()
   }
-  scheduleAutosave()
+  syncEditorContent()
 }
 
 async function insertImage() {
@@ -369,42 +377,39 @@ function addTodo() {
     checked: false
   })
   newTodoText.value = ''
-  scheduleAutosave()
 }
 
 function toggleTodo(id: string) {
   const item = noteTodoList.value.find((t) => t.id === id)
   if (item) item.checked = !item.checked
-  scheduleAutosave()
 }
 
 function updateTodoText(id: string, text: string) {
   const item = noteTodoList.value.find((t) => t.id === id)
   if (item) item.text = text
-  scheduleAutosave()
 }
 
 function deleteTodo(id: string) {
   noteTodoList.value = noteTodoList.value.filter((t) => t.id !== id)
-  scheduleAutosave()
 }
 
 function formatSaveTime(d: Date): string {
   return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}:${d.getSeconds().toString().padStart(2, '0')}`
 }
 
-async function saveNote() {
-  await doSave(true)
-}
+// 本次编辑会话中新创建的便签 id：首次保存后记录，之后同一会话内保存（含离开守卫）都更新该便签，避免重复创建
+const createdNoteId = ref<string | null>(null)
 
-async function doSave(goBackAfter: boolean) {
+// 统一保存：新建则创建便签并返回新 id，已有则更新；不跳转
+async function persistNote(): Promise<string | null> {
   const now = new Date().toISOString()
   const category = notesStore.categories.find((c) => c.id === noteCategoryId.value)
   const categoryId = noteCategoryId.value
   const categoryName = category ? category.name : ''
   const todoList = noteMode.value === 'todo' ? noteTodoList.value.map((t) => ({ ...t })) : undefined
   const reminder = noteReminder.value ? new Date(noteReminder.value).toISOString() : undefined
-  if (isNew.value) {
+  const targetId = createdNoteId.value || (isNew.value ? null : noteId.value)
+  if (!targetId) {
     const note: Note = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       title: noteTitle.value,
@@ -418,15 +423,12 @@ async function doSave(goBackAfter: boolean) {
       todoList,
       reminder
     }
+    createdNoteId.value = note.id
     await notesStore.addNote(note)
-    if (goBackAfter) {
-      router.push('/')
-      return
-    }
-    // 自动保存的新便签：跳转到真实 id，后续编辑保存到该便签
-    router.replace(`/edit/${note.id}`)
+    lastSavedAt.value = formatSaveTime(new Date())
+    return note.id
   } else {
-    await notesStore.updateNote(noteId.value, {
+    await notesStore.updateNote(targetId, {
       title: noteTitle.value,
       content: noteContent.value,
       pinned: notePinned.value,
@@ -436,9 +438,23 @@ async function doSave(goBackAfter: boolean) {
       todoList,
       reminder
     })
-    if (goBackAfter) router.push('/')
+    lastSavedAt.value = formatSaveTime(new Date())
+    return targetId
   }
-  lastSavedAt.value = formatSaveTime(new Date())
+}
+
+// 保存按钮：保存后返回列表
+async function saveNote() {
+  await persistNote()
+  router.push('/')
+}
+
+// Ctrl+S：静默保存不跳转；新建便签首次保存后定位到真实 id，后续编辑保存到同一便签
+async function saveSilently() {
+  const id = await persistNote()
+  if (id && isNew.value) {
+    router.replace(`/edit/${id}`)
+  }
 }
 
 async function duplicateNote() {
@@ -464,14 +480,24 @@ async function duplicateNote() {
   router.push(`/edit/${copy.id}`)
 }
 
-function goBack() {
-  if (noteContent.value || noteTitle.value) {
-    if (confirm(t('unsaved_confirm'))) {
-      router.push('/')
-    }
-  } else {
-    router.push('/')
+// 离开编辑页时自动保存已编辑内容（防止忘记点保存丢失数据）
+onBeforeRouteLeave(async () => {
+  if (hasContent()) {
+    await persistNote()
   }
+})
+
+function hasContent(): boolean {
+  return !!(
+    noteTitle.value.trim() ||
+    (noteContent.value || '').replace(/<[^>]*>/g, '').trim() ||
+    noteTodoList.value.length > 0 ||
+    noteReminder.value
+  )
+}
+
+function goBack() {
+  router.push('/')
 }
 
 async function deleteCurrent() {

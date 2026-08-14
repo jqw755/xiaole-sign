@@ -1,11 +1,29 @@
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, dialog, Notification } = require('electron')
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, dialog, Notification, shell } = require('electron')
 const { join } = require('path')
-const { readFileSync, writeFileSync, existsSync, mkdirSync } = require('fs')
+const { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } = require('fs')
 
-const DATA_DIR = join(app.getPath('userData'), 'xiaole-sign-data')
-const NOTES_FILE = join(DATA_DIR, 'notes.json')
-const SETTINGS_FILE = join(DATA_DIR, 'settings.json')
-const CATEGORIES_FILE = join(DATA_DIR, 'categories.json')
+// 配置文件固定放在 userData 根目录（不随数据目录迁移），用于记录自定义数据目录
+const CONFIG_FILE = join(app.getPath('userData'), 'xiaole-config.json')
+
+let DATA_DIR = join(app.getPath('userData'), 'xiaole-sign-data')
+let NOTES_FILE = join(DATA_DIR, 'notes.json')
+let SETTINGS_FILE = join(DATA_DIR, 'settings.json')
+let CATEGORIES_FILE = join(DATA_DIR, 'categories.json')
+
+// 启动时读取配置文件，应用自定义数据目录
+function loadDataDirConfig() {
+  try {
+    if (existsSync(CONFIG_FILE)) {
+      const cfg = JSON.parse(readFileSync(CONFIG_FILE, 'utf-8'))
+      if (cfg.dataDir && typeof cfg.dataDir === 'string' && cfg.dataDir.trim()) {
+        DATA_DIR = cfg.dataDir.trim()
+      }
+    }
+  } catch (_) {}
+  NOTES_FILE = join(DATA_DIR, 'notes.json')
+  SETTINGS_FILE = join(DATA_DIR, 'settings.json')
+  CATEGORIES_FILE = join(DATA_DIR, 'categories.json')
+}
 
 let mainWindow = null
 let tray = null
@@ -16,8 +34,6 @@ const DEFAULT_SETTINGS = {
   language: '简体中文',
   theme: 'light',
   fontSize: 'standard',
-  autoSync: true,
-  backupFrequency: '每天',
   minimizeToTray: true,
   openAtLogin: false,
   sortBy: 'recent',
@@ -90,6 +106,41 @@ function handleFileIO() {
   })
 
   ipcMain.handle('get-data-dir', () => DATA_DIR)
+
+  // 修改数据目录：保存配置、创建目录、迁移现有数据文件
+  ipcMain.handle('set-data-dir', async (_e, dir) => {
+    if (!dir || typeof dir !== 'string') return { ok: false, message: '路径无效' }
+    const target = dir.trim()
+    if (!target) return { ok: false, message: '路径为空' }
+    try {
+      mkdirSync(target, { recursive: true })
+      // 迁移旧数据目录中的数据文件到新目录（仅当新目录中不存在时）
+      const files = ['notes.json', 'settings.json', 'categories.json']
+      for (const f of files) {
+        const src = join(DATA_DIR, f)
+        const dst = join(target, f)
+        if (existsSync(src) && !existsSync(dst)) {
+          copyFileSync(src, dst)
+        }
+      }
+      writeFileSync(CONFIG_FILE, JSON.stringify({ dataDir: target }, null, 2), 'utf-8')
+      // 生效到内存中的路径，后续读写自动指向新目录
+      DATA_DIR = target
+      NOTES_FILE = join(DATA_DIR, 'notes.json')
+      SETTINGS_FILE = join(DATA_DIR, 'settings.json')
+      CATEGORIES_FILE = join(DATA_DIR, 'categories.json')
+      return { ok: true }
+    } catch (e) {
+      return { ok: false, message: e.message || '修改失败' }
+    }
+  })
+
+  // 在系统文件管理器中打开数据目录
+  ipcMain.handle('open-data-dir', async () => {
+    ensureDataDir()
+    const err = await shell.openPath(DATA_DIR)
+    return err ? false : true
+  })
 
   // 数据导出
   ipcMain.handle('export-notes', async () => {
@@ -306,6 +357,17 @@ function applyOpenAtLogin(openAtLogin) {
   })
 }
 
+// 是否启用「最小化到托盘」
+function shouldMinimizeToTray() {
+  try {
+    if (existsSync(SETTINGS_FILE)) {
+      const settings = { ...DEFAULT_SETTINGS, ...JSON.parse(readFileSync(SETTINGS_FILE, 'utf-8')) }
+      return !!settings.minimizeToTray
+    }
+  } catch (_) {}
+  return !!DEFAULT_SETTINGS.minimizeToTray
+}
+
 function createWindow(hidden) {
   mainWindow = new BrowserWindow({
     width: 380,
@@ -332,21 +394,19 @@ function createWindow(hidden) {
     if (!hidden) mainWindow.show()
   })
 
+  // 最小化到托盘：点击最小化按钮时隐藏窗口而非缩到任务栏
+  mainWindow.on('minimize', (e) => {
+    if (!app.isQuitting && shouldMinimizeToTray()) {
+      e.preventDefault()
+      mainWindow.hide()
+    }
+  })
+
   // 关闭时最小化到托盘（若启用）
   mainWindow.on('close', (e) => {
-    if (!app.isQuitting) {
-      // 读取设置决定是否最小化到托盘
-      let settings = DEFAULT_SETTINGS
-      try {
-        if (existsSync(SETTINGS_FILE)) {
-          settings = { ...DEFAULT_SETTINGS, ...JSON.parse(readFileSync(SETTINGS_FILE, 'utf-8')) }
-        }
-      } catch (_) {}
-      if (settings.minimizeToTray) {
-        e.preventDefault()
-        mainWindow.hide()
-        return
-      }
+    if (!app.isQuitting && shouldMinimizeToTray()) {
+      e.preventDefault()
+      mainWindow.hide()
     }
   })
 
@@ -363,6 +423,11 @@ function createWindow(hidden) {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
+
+  loadDataDirConfig()
+
+  // Windows 上必须设置 AppUserModelID，否则系统通知不会显示
+  app.setAppUserModelId('com.xiaole.sign')
 
   handleFileIO()
   createTray()

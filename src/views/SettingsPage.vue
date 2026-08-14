@@ -98,18 +98,6 @@
     <div class="settings-group">
       <div class="group-title">{{ t('group_backup') }}</div>
       <SettingRow
-        icon-name="同步"
-        :label="t('setting_autosync')"
-        :showArrow="false"
-      >
-        <template #control>
-          <ToggleSwitch
-            :modelValue="settingsStore.settings.autoSync"
-            @update:modelValue="(v: boolean) => settingsStore.updateSetting('autoSync', v)"
-          />
-        </template>
-      </SettingRow>
-      <SettingRow
         icon-name="导出"
         :label="t('setting_export')"
         :value="t('export_to_file')"
@@ -122,36 +110,6 @@
         :value="t('import_from_file')"
         :showArrow="true"
         @click="manualImport"
-      />
-      <SettingRow
-        icon-name="频率"
-        :label="t('setting_backup_freq')"
-        :value="freqLabel"
-        :showArrow="true"
-        @click="cycleBackupFrequency"
-      />
-    </div>
-
-    <!-- 数据统计 -->
-    <div class="settings-group">
-      <div class="group-title">{{ t('group_stats') }}</div>
-      <SettingRow
-        icon-name="统计"
-        :label="t('stat_total_notes')"
-        :value="String(notesStore.activeNotes.length)"
-        :showArrow="false"
-      />
-      <SettingRow
-        icon-name="待办完成"
-        :label="t('stat_todo_done')"
-        :value="todoStats"
-        :showArrow="false"
-      />
-      <SettingRow
-        icon-name="分类数量"
-        :label="t('stat_categories')"
-        :value="String(notesStore.categories.length)"
-        :showArrow="false"
       />
     </div>
 
@@ -168,8 +126,26 @@
         icon-name="数据目录"
         :label="t('setting_data_dir')"
         :value="dataDir"
-        :showArrow="false"
+        :valueTitle="dataDir"
+        :showArrow="true"
+        @click="openDataDir"
       />
+      <div class="data-dir-edit">
+        <button v-if="!editingDataDir" class="data-dir-btn" @click="startEditDataDir">修改数据目录</button>
+        <div v-else class="data-dir-form">
+          <input
+            v-model="newDataDir"
+            class="data-dir-input"
+            type="text"
+            placeholder="输入新的数据目录完整路径"
+            @keyup.enter="saveDataDir"
+          />
+          <div class="data-dir-actions">
+            <button class="dialog-btn cancel" @click="cancelEditDataDir">取消</button>
+            <button class="dialog-btn confirm" @click="saveDataDir">保存</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <BottomNav />
@@ -180,7 +156,7 @@
 import { computed, ref, onMounted } from 'vue'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useNotesStore } from '@/stores/notesStore'
-import { exportNotes, importNotes, getDataDir } from '@/utils/storage'
+import { exportNotes, importNotes, getDataDir, setDataDir as setDataDirApi, setMainAlwaysOnTop, openDataDir as openDataDirApi } from '@/utils/storage'
 import { useI18n } from '@/locales'
 import TopBar from '@/components/common/TopBar.vue'
 import BottomNav from '@/components/common/BottomNav.vue'
@@ -193,6 +169,8 @@ const notesStore = useNotesStore()
 const { t } = useI18n()
 
 const dataDir = ref('')
+const editingDataDir = ref(false)
+const newDataDir = ref('')
 
 const fontSizeLabel = computed(() => {
   const map: Record<string, string> = {
@@ -212,31 +190,41 @@ const sortLabel = computed(() => {
   return map[settingsStore.settings.sortBy] || t('sort_recent')
 })
 
-const todoStats = computed(() => {
-  let done = 0
-  let total = 0
-  notesStore.activeNotes.forEach((n) => {
-    if (Array.isArray(n.todoList)) {
-      total += n.todoList.length
-      done += n.todoList.filter((i) => i.checked).length
-    }
-  })
-  return `${done}/${total}`
-})
-
-const freqLabel = computed(() => {
-  const map: Record<string, string> = {
-    '每天': 'Daily',
-    '每周': 'Weekly',
-    '每月': 'Monthly'
-  }
-  const v = settingsStore.settings.backupFrequency
-  return settingsStore.settings.language === '简体中文' ? v : (map[v] || v)
-})
-
 onMounted(async () => {
   dataDir.value = await getDataDir()
 })
+
+async function openDataDir() {
+  const ok = await openDataDirApi()
+  if (!ok) alert('打开数据目录失败')
+}
+
+function startEditDataDir() {
+  newDataDir.value = dataDir.value
+  editingDataDir.value = true
+}
+
+function cancelEditDataDir() {
+  editingDataDir.value = false
+  newDataDir.value = ''
+}
+
+async function saveDataDir() {
+  const dir = newDataDir.value.trim()
+  if (!dir) {
+    alert('请输入数据目录路径')
+    return
+  }
+  const res = await setDataDirApi(dir)
+  if (res.ok) {
+    dataDir.value = dir
+    editingDataDir.value = false
+    newDataDir.value = ''
+    alert('数据目录已修改，数据已迁移。下次启动应用后完全生效。')
+  } else {
+    alert('修改失败：' + (res.message || '未知错误'))
+  }
+}
 
 function toggleTheme() {
   const newTheme = settingsStore.settings.theme === 'light' ? 'dark' : 'light'
@@ -257,12 +245,7 @@ function cycleSort() {
 
 async function handleAlwaysOnTop(v: boolean) {
   await settingsStore.updateSetting('windowAlwaysOnTop', v)
-}
-
-function cycleBackupFrequency() {
-  const freqs: Array<'每天' | '每周' | '每月'> = ['每天', '每周', '每月']
-  const idx = freqs.indexOf(settingsStore.settings.backupFrequency)
-  settingsStore.updateSetting('backupFrequency', freqs[(idx + 1) % freqs.length])
+  await setMainAlwaysOnTop(v)
 }
 
 async function manualBackup() {
@@ -302,5 +285,70 @@ async function manualImport() {
   font-weight: 600;
   color: var(--text-muted);
   padding: 16px 16px 8px;
+}
+
+/* 数据目录修改 */
+.data-dir-edit {
+  padding: 0 16px 16px;
+}
+
+.data-dir-btn {
+  width: 100%;
+  padding: 8px 0;
+  background: var(--border-light);
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.data-dir-btn:hover {
+  background: var(--border-input);
+}
+
+.data-dir-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.data-dir-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  outline: none;
+}
+
+.data-dir-input:focus {
+  border-color: var(--accent);
+}
+
+.data-dir-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialog-btn {
+  padding: 6px 16px;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.dialog-btn.cancel {
+  background: var(--border-light);
+  color: var(--text-secondary);
+}
+
+.dialog-btn.confirm {
+  background: var(--accent);
+  color: #fff;
 }
 </style>

@@ -54,6 +54,20 @@ export async function getDataDir(): Promise<string> {
   return ''
 }
 
+export async function setDataDir(dir: string): Promise<{ ok: boolean; message?: string }> {
+  if (api && api.setDataDir) {
+    return await api.setDataDir(dir)
+  }
+  return { ok: false, message: '当前环境不支持修改数据目录' }
+}
+
+export async function openDataDir(): Promise<boolean> {
+  if (api && api.openDataDir) {
+    return await api.openDataDir()
+  }
+  return false
+}
+
 export async function loadCategoriesFromFile(): Promise<any[] | null> {
   if (api) {
     return await api.readCategories()

@@ -30,8 +30,6 @@ export interface Settings {
   language: string
   theme: 'light' | 'dark'
   fontSize: 'small' | 'standard' | 'large'
-  autoSync: boolean
-  backupFrequency: '每天' | '每周' | '每月'
   minimizeToTray: boolean
   openAtLogin: boolean
   sortBy: 'recent' | 'created' | 'title'

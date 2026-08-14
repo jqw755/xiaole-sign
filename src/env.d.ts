@@ -22,6 +22,8 @@ interface ElectronAPI {
   writeCategories: (categories: string) => Promise<boolean>
   setMainAlwaysOnTop: (flag: boolean) => Promise<boolean>
   getDataDir: () => Promise<string>
+  setDataDir: (dir: string) => Promise<{ ok: boolean; message?: string }>
+  openDataDir: () => Promise<boolean>
   onNewNote: (callback: () => void) => void
 }
 

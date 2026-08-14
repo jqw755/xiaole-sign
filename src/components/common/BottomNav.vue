@@ -3,6 +3,7 @@
     <div
       class="nav-item"
       :class="{ active: activeRoute === 'list' }"
+      title="便签"
       @click="$router.push('/')"
     >
       <AppIcon name="底部导航「便签」" :size="24" :color="activeRoute === 'list' ? '#4A90D9' : '#777'" />
@@ -11,6 +12,7 @@
     <div
       class="nav-item"
       :class="{ active: activeRoute === 'category' }"
+      title="分类"
       @click="$router.push('/category')"
     >
       <AppIcon name="底部导航「分类」" :size="24" :color="activeRoute === 'category' ? '#4A90D9' : '#777'" />
@@ -19,6 +21,7 @@
     <div
       class="nav-item"
       :class="{ active: activeRoute === 'settings' }"
+      title="设置"
       @click="$router.push('/settings')"
     >
       <AppIcon name="底部导航「设置」" :size="24" :color="activeRoute === 'settings' ? '#4A90D9' : '#777'" />

@@ -1,0 +1,13 @@
+  • electron-builder  version=25.1.8 os=10.0.19044
+  • loaded configuration  file=package.json ("build" field)
+  • author is missed in the package.json  appPackageFile=E:\jqw\programs\XiaoleSignVue3\package.json
+  • executing @electron/rebuild  electronVersion=42.3.3 arch=x64 buildFromSource=false appDir=./
+  • installing native dependencies  arch=x64
+  • completed installing native dependencies
+  • packaging       platform=win32 arch=x64 electron=42.3.3 appOutDir=dist\win-unpacked
+  • copying Electron  source=E:\jqw\programs\XiaoleSignVue3\.electron-bin\v42.3.3 destination=E:\jqw\programs\XiaoleSignVue3\dist\win-unpacked
+  • asar usage is disabled — this is strongly not recommended  solution=enable asar and use asarUnpack to unpack files that must be externally available
+  • asar usage is disabled — this is strongly not recommended  solution=enable asar and use asarUnpack to unpack files that must be externally available
+  • building        target=portable file=dist\小乐签 1.0.0.exe archs=x64
+  • signing with signtool.exe  path=dist\小乐签 1.0.0.exe
+  • no signing info identified, signing is skipped  signHook=false cscInfo=null

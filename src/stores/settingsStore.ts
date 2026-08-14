@@ -9,8 +9,6 @@ export const useSettingsStore = defineStore('settings', () => {
     language: '简体中文',
     theme: 'light',
     fontSize: 'standard',
-    autoSync: true,
-    backupFrequency: '每天',
     minimizeToTray: true,
     openAtLogin: false,
     sortBy: 'recent',

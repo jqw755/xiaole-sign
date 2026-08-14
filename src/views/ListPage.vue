@@ -2,7 +2,7 @@
   <div class="page_container list-page">
     <TopBar :title="t('title_my_notes')">
       <template #right>
-        <button class="icon-btn" @click="showSearch = !showSearch">
+        <button class="icon-btn" title="搜索" @click="showSearch = !showSearch">
           <AppIcon name="顶栏搜索放大镜" :size="20" color="#666" />
         </button>
       </template>
@@ -21,7 +21,10 @@
 
     <!-- 置顶内容 -->
     <div v-if="filteredPinned.length > 0" class="section">
-      <div class="section-title">{{ t('section_pinned') }}</div>
+      <div class="section-title">
+        <AppIcon name="置顶" :size="14" color="#FFA000" />
+        {{ t('section_pinned') }}
+      </div>
       <NoteCard
         v-for="note in filteredPinned"
         :key="note.id"
@@ -35,6 +38,7 @@
     <div
       v-if="notesStore.pinnedNotes.length > 2"
       class="show-more"
+      :title="showAllPinned ? t('collapse') : t('show_more')"
       @click="showAllPinned = !showAllPinned"
     >
       <span>{{ showAllPinned ? t('collapse') : `${t('show_more')} (${notesStore.pinnedNotes.length})` }}</span>
@@ -65,7 +69,7 @@
     </div>
 
     <!-- FAB 新建按钮 -->
-    <button class="fab" @click="createNote">
+    <button class="fab" title="新建便签" @click="createNote">
       <AppIcon name="右下角 FAB 新建" :size="24" color="#fff" />
     </button>
 
@@ -157,6 +161,9 @@ function createNote() {
 }
 
 .section-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   font-size: 14px;
   font-weight: 600;
   color: var(--text-muted);

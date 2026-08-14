@@ -9,6 +9,7 @@
       <button
         class="pin-btn"
         :class="{ pinned: note.pinned }"
+        :title="note.pinned ? '取消置顶' : '置顶'"
         @click.stop="$emit('pin', note)"
       >
         <AppIcon name="置顶" :size="14" :color="note.pinned ? '#FFA000' : undefined" />

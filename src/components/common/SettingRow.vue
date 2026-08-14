@@ -6,7 +6,7 @@
       <span class="setting-label">{{ label }}</span>
     </div>
     <div class="setting-right">
-      <span v-if="value" class="setting-value">{{ value }}</span>
+      <span v-if="value" class="setting-value" :title="valueTitle || value">{{ value }}</span>
       <slot name="control" />
       <AppIcon v-if="showArrow" name="置行右侧箭头" :size="14" color="#ccc" />
     </div>
@@ -21,6 +21,7 @@ defineProps<{
   iconName?: string
   label: string
   value?: string
+  valueTitle?: string
   showArrow?: boolean
 }>()
 
