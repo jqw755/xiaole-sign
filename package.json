@@ -10,7 +10,7 @@
     "dev:electron": "wait-on http://localhost:5173 && cross-env NODE_ENV=development ELECTRON_OVERRIDE_DIST_PATH=.electron-bin/v42.3.3 electron .",
     "dev": "concurrently -k \"npm run dev:renderer\" \"npm run dev:electron\"",
     "build:renderer": "vue-tsc --noEmit && vite build",
-    "build": "npm run build:renderer && electron-builder"
+    "build": "npm run build:renderer && cross-env ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ electron-builder"
   },
   "dependencies": {
     "pinia": "^3.0.2",
