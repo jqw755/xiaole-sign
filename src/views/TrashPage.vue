@@ -63,23 +63,21 @@ function deletedTime(note: Note) {
 }
 
 function goEdit(note: Note) {
-  router.push(`/edit/${note.id}`)
+  router.push(`/edit/${note.id}`).catch(() => {})
 }
 
 async function restore(note: Note) {
-  await notesStore.restoreNote(note.id)
+  if (!(await notesStore.restoreNote(note.id))) alert(t('op_failed'))
 }
 
 async function permDelete(note: Note) {
-  if (confirm(t('trash_confirm_delete'))) {
-    await notesStore.permanentDelete(note.id)
-  }
+  if (!confirm(t('trash_confirm_delete'))) return
+  if (!(await notesStore.permanentDelete(note.id))) alert(t('delete_failed'))
 }
 
 async function emptyAll() {
-  if (confirm(t('trash_confirm_empty'))) {
-    await notesStore.emptyTrash()
-  }
+  if (!confirm(t('trash_confirm_empty'))) return
+  if (!(await notesStore.emptyTrash())) alert(t('delete_failed'))
 }
 </script>
 

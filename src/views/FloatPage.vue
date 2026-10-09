@@ -4,7 +4,7 @@
       <button class="float-btn" @click="togglePin" :title="alwaysOnTop ? '取消置顶' : '窗口置顶'">
         <AppIcon name="置顶" :size="14" :color="alwaysOnTop ? '#4A90D9' : '#888'" />
       </button>
-      <span class="float-title">{{ note ? (note.title || '便签') : '加载中...' }}</span>
+      <span class="float-title">{{ note ? (note.title || '便签') : (loadFailed ? '数据读取失败' : '加载中...') }}</span>
       <button class="float-btn close" @click="close">✕</button>
     </div>
     <div class="float-body">
@@ -25,10 +25,12 @@ const notesStore = useNotesStore()
 const noteId = computed(() => route.params.id as string)
 const note = ref(notesStore.getNoteById(noteId.value))
 const alwaysOnTop = ref(true)
+const loadFailed = ref(false)
 const bgColor = computed(() => (note.value ? NOTE_COLORS[note.value.color] || NOTE_COLORS.default : NOTE_COLORS.default))
 
 onMounted(async () => {
-  await notesStore.loadNotes()
+  // 读取失败要如实提示，否则浮窗会一直停在"加载中..."
+  if (!(await notesStore.loadNotes())) loadFailed.value = true
   note.value = notesStore.getNoteById(noteId.value)
 })
 

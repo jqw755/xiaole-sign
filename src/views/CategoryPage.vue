@@ -128,12 +128,14 @@ function startEdit(cat: Category) {
   dialogVisible.value = true
 }
 
-function confirmDelete(cat: Category) {
-  if (confirm(`确定删除分类「${cat.name}」？该分类下的便签将变为未分类。`)) {
-    notesStore.deleteCategory(cat.id)
-    if (selectedCategoryId.value === cat.id) {
-      selectedCategoryId.value = ''
-    }
+async function confirmDelete(cat: Category) {
+  if (!confirm(`确定删除分类「${cat.name}」？该分类下的便签将变为未分类。`)) return
+  if (!(await notesStore.deleteCategory(cat.id))) {
+    alert(t('op_failed'))
+    return
+  }
+  if (selectedCategoryId.value === cat.id) {
+    selectedCategoryId.value = ''
   }
 }
 
@@ -144,25 +146,28 @@ function closeDialog() {
   dialogColor.value = '#FFF3CD'
 }
 
-function confirmAdd() {
+async function confirmAdd() {
   if (!dialogName.value.trim()) return
-  if (editingCategory.value) {
-    notesStore.updateCategory(editingCategory.value.id, {
-      name: dialogName.value.trim(),
-      color: dialogColor.value
-    })
-  } else {
-    notesStore.addCategory({
-      id: 'cat_' + Date.now().toString(36),
-      name: dialogName.value.trim(),
-      color: dialogColor.value
-    })
+  const ok = editingCategory.value
+    ? await notesStore.updateCategory(editingCategory.value.id, {
+        name: dialogName.value.trim(),
+        color: dialogColor.value
+      })
+    : await notesStore.addCategory({
+        id: 'cat_' + Date.now().toString(36),
+        name: dialogName.value.trim(),
+        color: dialogColor.value
+      })
+  // 失败时保留弹窗内容，方便重试，不假装成功
+  if (!ok) {
+    alert(t('op_failed'))
+    return
   }
   closeDialog()
 }
 
 function goEdit(note: Note) {
-  router.push(`/edit/${note.id}`)
+  router.push(`/edit/${note.id}`).catch(() => {})
 }
 </script>
 

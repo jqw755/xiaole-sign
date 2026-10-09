@@ -98,39 +98,37 @@ const showAllPinned = ref(false)
 
 const isSearching = computed(() => showSearch.value && !!searchQuery.value.trim())
 
+// 固定按更新时间倒序（store 的 pinnedNotes / recentNotes 已按 updatedAt 倒序），最新在前
 const filteredPinned = computed(() => {
-  let list = showAllPinned.value
+  const list = showAllPinned.value
     ? notesStore.pinnedNotes
     : notesStore.pinnedNotes.slice(0, 2)
-  if (!searchQuery.value) return list
-  const q = searchQuery.value.toLowerCase()
-  return list.filter(
-    (n) =>
-      n.title.toLowerCase().includes(q) ||
-      n.content.toLowerCase().includes(q)
-  )
+  return searchQuery.value ? matchQuery(list) : list
 })
 
 const filteredRecent = computed(() => {
-  if (!searchQuery.value) return notesStore.recentNotes
-  const q = searchQuery.value.toLowerCase()
-  return notesStore.recentNotes.filter(
-    (n) =>
-      n.title.toLowerCase().includes(q) ||
-      n.content.toLowerCase().includes(q)
-  )
+  const list = notesStore.recentNotes
+  return searchQuery.value ? matchQuery(list) : list
 })
 
-function goEdit(note: Note) {
-  router.push(`/edit/${note.id}`)
+function matchQuery(list: Note[]): Note[] {
+  const q = searchQuery.value.toLowerCase()
+  // 字段做兜底：外部导入的数据可能缺 title/content，避免渲染抛错整页失效
+  return list.filter(
+    (n) => (n.title || '').toLowerCase().includes(q) || (n.content || '').toLowerCase().includes(q)
+  )
 }
 
-function handleTogglePin(note: Note) {
-  notesStore.togglePin(note.id)
+function goEdit(note: Note) {
+  router.push(`/edit/${note.id}`).catch(() => {})
+}
+
+async function handleTogglePin(note: Note) {
+  if (!(await notesStore.togglePin(note.id))) alert(t('op_failed'))
 }
 
 function createNote() {
-  router.push('/edit/new')
+  router.push('/edit/new').catch(() => {})
 }
 </script>
 

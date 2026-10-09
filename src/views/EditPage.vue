@@ -26,7 +26,7 @@
       />
       <div class="date-display">
         <span>{{ formattedDate }}</span>
-        <span v-if="lastSavedAt" class="autosave-hint">{{ t('autosaved') }} {{ lastSavedAt }}</span>
+        <span v-if="lastSavedAt" class="saved-hint">{{ t('saved_hint') }} {{ lastSavedAt }}</span>
       </div>
       <div class="pinned-row">
         <label>{{ t('label_pinned') }}</label>
@@ -189,7 +189,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
-import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
+import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useNotesStore } from '@/stores/notesStore'
 import { useI18n } from '@/locales'
 import { pickImage } from '@/utils/storage'
@@ -237,6 +237,32 @@ function toLocalInput(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+// 已保存状态的快照：用于判断当前编辑内容是否尚未保存
+const savedSnapshot = ref('')
+
+function snapshotState(): string {
+  return JSON.stringify({
+    title: noteTitle.value,
+    content: noteContent.value,
+    pinned: notePinned.value,
+    categoryId: noteCategoryId.value,
+    color: noteColor.value,
+    mode: noteMode.value,
+    todoList: noteTodoList.value.map((item) => ({ id: item.id, text: item.text, checked: item.checked })),
+    reminder: noteReminder.value
+  })
+}
+
+const isDirty = computed(() => snapshotState() !== savedSnapshot.value)
+
+// 落盘成功后刷新快照，视为「已保存」
+function markSaved() {
+  savedSnapshot.value = snapshotState()
+}
+
+// 自身已经处理过数据落盘的跳转（如删除便签）不再弹未保存提示
+const skipLeaveGuard = ref(false)
+
 onMounted(async () => {
   if (!isNew.value) {
     const note = notesStore.getNoteById(noteId.value)
@@ -260,6 +286,7 @@ onMounted(async () => {
   // 等模板渲染后把内容填充进 contenteditable（不再用 v-html，避免光标重置）
   await nextTick()
   fillEditor()
+  markSaved()
 })
 
 // 内容区在 todo/note 模式间切换时重建，切回 note 模式后重新填充内容
@@ -358,12 +385,13 @@ async function insertImage() {
   const result = await pickImage()
   if (!result) return
   if ('error' in result) {
-    alert(result.error === 'too-large' ? '图片过大（限制 2MB）' : '图片插入失败')
+    alert(result.error === 'too-large' ? '图片过大（限制 10MB）' : '图片插入失败')
     return
   }
   if (editorRef.value) {
     editorRef.value.focus()
-    document.execCommand('insertImage', false, result.dataUrl)
+    // 插入的是 xiaole-img:// 协议地址，图片实体在数据目录的 images 子目录里
+    document.execCommand('insertImage', false, result.url)
     onInput()
   }
 }
@@ -400,111 +428,138 @@ function formatSaveTime(d: Date): string {
 // 本次编辑会话中新创建的便签 id：首次保存后记录，之后同一会话内保存（含离开守卫）都更新该便签，避免重复创建
 const createdNoteId = ref<string | null>(null)
 
-// 统一保存：新建则创建便签并返回新 id，已有则更新；不跳转
-async function persistNote(): Promise<string | null> {
-  const now = new Date().toISOString()
+function newNoteId(): string {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+}
+
+// 收集当前编辑内容。笔记正文与待办清单都保存：切换模式只是切换视图，不丢另一种内容。
+// deletedAt 显式置空：从回收站打开并保存 = 恢复该便签，
+// 否则保存后它仍留在回收站里，列表看不到，会被当成「保存无效」。
+function buildPayload(): Partial<Note> {
   const category = notesStore.categories.find((c) => c.id === noteCategoryId.value)
-  const categoryId = noteCategoryId.value
-  const categoryName = category ? category.name : ''
-  const todoList = noteMode.value === 'todo' ? noteTodoList.value.map((t) => ({ ...t })) : undefined
-  const reminder = noteReminder.value ? new Date(noteReminder.value).toISOString() : undefined
-  const targetId = createdNoteId.value || (isNew.value ? null : noteId.value)
-  if (!targetId) {
-    const note: Note = {
-      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      title: noteTitle.value,
-      content: noteContent.value,
-      categoryId,
-      categoryName,
-      color: noteColor.value,
-      pinned: notePinned.value,
-      createdAt: now,
-      updatedAt: now,
-      todoList,
-      reminder
-    }
-    createdNoteId.value = note.id
-    await notesStore.addNote(note)
-    lastSavedAt.value = formatSaveTime(new Date())
-    return note.id
-  } else {
-    await notesStore.updateNote(targetId, {
-      title: noteTitle.value,
-      content: noteContent.value,
-      pinned: notePinned.value,
-      categoryId,
-      categoryName,
-      color: noteColor.value,
-      todoList,
-      reminder
-    })
-    lastSavedAt.value = formatSaveTime(new Date())
-    return targetId
+  return {
+    title: noteTitle.value,
+    content: noteContent.value,
+    pinned: notePinned.value,
+    categoryId: noteCategoryId.value,
+    categoryName: category ? category.name : '',
+    color: noteColor.value,
+    todoList: noteTodoList.value.length ? noteTodoList.value.map((t) => ({ ...t })) : undefined,
+    reminder: noteReminder.value ? new Date(noteReminder.value).toISOString() : undefined,
+    deletedAt: undefined
   }
 }
 
-// 保存按钮：保存后返回列表
+// 统一保存：新建则创建便签并返回新 id，已有则更新；不跳转。失败返回 null（调用方负责提示）
+async function persistNote(): Promise<string | null> {
+  const now = new Date().toISOString()
+  const payload = buildPayload()
+  const targetId = createdNoteId.value || (isNew.value ? null : noteId.value)
+  const existing = targetId ? notesStore.getNoteById(targetId) : undefined
+
+  if (targetId && existing) {
+    const wasTrashed = !!existing.deletedAt
+    if (!(await notesStore.updateNote(targetId, payload))) {
+      alert(t('save_failed'))
+      return null
+    }
+    if (wasTrashed) alert(t('restored_on_save'))
+    lastSavedAt.value = formatSaveTime(new Date())
+    markSaved()
+    return targetId
+  }
+
+  // 新建；或原便签已不存在（被别处彻底删除 / 数据被外部改动），改为新建，避免"保存成功但没写进去"
+  const note: Note = {
+    id: newNoteId(),
+    title: payload.title ?? '',
+    content: payload.content ?? '',
+    categoryId: payload.categoryId ?? '',
+    categoryName: payload.categoryName ?? '',
+    color: payload.color ?? 'default',
+    pinned: payload.pinned ?? false,
+    createdAt: now,
+    updatedAt: now,
+    todoList: payload.todoList,
+    reminder: payload.reminder
+  }
+  createdNoteId.value = note.id
+  if (!(await notesStore.addNote(note))) {
+    createdNoteId.value = null
+    alert(t('save_failed'))
+    return null
+  }
+  lastSavedAt.value = formatSaveTime(new Date())
+  markSaved()
+  return note.id
+}
+
+// 保存按钮：保存成功后返回列表（失败则留在页面，避免看起来像保存成功）
 async function saveNote() {
-  await persistNote()
-  router.push('/')
+  const id = await persistNote()
+  if (!id) return
+  await router.push('/')
 }
 
 // Ctrl+S：静默保存不跳转；新建便签首次保存后定位到真实 id，后续编辑保存到同一便签
 async function saveSilently() {
   const id = await persistNote()
   if (id && isNew.value) {
-    router.replace(`/edit/${id}`)
+    await router.replace(`/edit/${id}`)
   }
 }
 
 async function duplicateNote() {
+  // 复制会直接落盘，先保存当前修改；保存失败则中止，避免原便签的编辑内容被丢弃
+  if (!(await persistNote())) return
   const now = new Date().toISOString()
-  const category = notesStore.categories.find((c) => c.id === noteCategoryId.value)
-  const todoList = noteMode.value === 'todo' ? noteTodoList.value.map((t) => ({ ...t })) : undefined
-  const reminder = noteReminder.value ? new Date(noteReminder.value).toISOString() : undefined
+  const payload = buildPayload()
   const copy: Note = {
-    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    id: newNoteId(),
     title: noteTitle.value ? `${noteTitle.value}（副本）` : '无标题（副本）',
-    content: noteContent.value,
-    categoryId: noteCategoryId.value,
-    categoryName: category ? category.name : '',
-    color: noteColor.value,
+    content: payload.content ?? '',
+    categoryId: payload.categoryId ?? '',
+    categoryName: payload.categoryName ?? '',
+    color: payload.color ?? 'default',
     pinned: false,
     createdAt: now,
     updatedAt: now,
-    todoList,
-    reminder
+    todoList: payload.todoList,
+    reminder: payload.reminder
   }
-  await notesStore.addNote(copy)
+  if (!(await notesStore.addNote(copy))) {
+    alert(t('save_failed'))
+    return
+  }
   lastSavedAt.value = formatSaveTime(new Date())
-  router.push(`/edit/${copy.id}`)
+  await router.push(`/edit/${copy.id}`)
 }
 
-// 离开编辑页时自动保存已编辑内容（防止忘记点保存丢失数据）
-onBeforeRouteLeave(async () => {
-  if (hasContent()) {
-    await persistNote()
-  }
-})
-
-function hasContent(): boolean {
-  return !!(
-    noteTitle.value.trim() ||
-    (noteContent.value || '').replace(/<[^>]*>/g, '').trim() ||
-    noteTodoList.value.length > 0 ||
-    noteReminder.value
-  )
+// 有未保存修改时提示；确认则放弃修改（仅「保存」/Ctrl+S 会写入数据）
+function confirmDiscardIfDirty(): boolean {
+  if (skipLeaveGuard.value) return true
+  if (!isDirty.value) return true
+  return window.confirm(t('unsaved_confirm'))
 }
+
+// 离开编辑页（如返回列表）
+onBeforeRouteLeave(() => confirmDiscardIfDirty())
+// 在同一路由记录内切换便签（/edit/A → /edit/B，如复制便签、托盘新建）同样要提示
+onBeforeRouteUpdate(() => confirmDiscardIfDirty())
 
 function goBack() {
-  router.push('/')
+  router.push('/').catch(() => {})
 }
 
 async function deleteCurrent() {
-  if (confirm(t('trash_confirm_delete'))) {
-    await notesStore.deleteNote(noteId.value)
-    router.push('/')
+  if (!confirm(t('delete_confirm_soft'))) return
+  skipLeaveGuard.value = true
+  if (!(await notesStore.deleteNote(noteId.value))) {
+    skipLeaveGuard.value = false
+    alert(t('delete_failed'))
+    return
   }
+  await router.push('/')
 }
 </script>
 
@@ -619,7 +674,7 @@ async function deleteCurrent() {
   gap: 8px;
 }
 
-.autosave-hint {
+.saved-hint {
   font-size: 11px;
   color: var(--text-placeholder);
 }

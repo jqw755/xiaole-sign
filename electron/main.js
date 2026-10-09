@@ -1,6 +1,25 @@
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, dialog, Notification, shell } = require('electron')
-const { join } = require('path')
-const { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } = require('fs')
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, dialog, Notification, shell, protocol } = require('electron')
+const { join, basename } = require('path')
+const { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, cpSync } = require('fs')
+const { cleanupOrphanImages } = require('./imageCleanup')
+
+// 便签图片协议：正文里只存 xiaole-img://local/<文件名>，图片实体放在数据目录的 images 子目录。
+// 这样正文里不会出现本机绝对路径，数据目录整体搬走 / 导出时图片能跟着一起带走。
+const IMAGE_SCHEME = 'xiaole-img'
+
+const IMAGE_MIME = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp'
+}
+
+// 必须在 app ready 之前注册，否则自定义协议无法正常加载资源
+protocol.registerSchemesAsPrivileged([
+  { scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true } }
+])
 
 // 配置文件固定放在 userData 根目录（不随数据目录迁移），用于记录自定义数据目录
 const CONFIG_FILE = join(app.getPath('userData'), 'xiaole-config.json')
@@ -54,51 +73,92 @@ function ensureDataDir() {
   }
 }
 
+// 图片目录：跟随数据目录，便于整体备份 / 迁移
+function imagesDir() {
+  return join(DATA_DIR, 'images')
+}
+
+function ensureImagesDir() {
+  const dir = imagesDir()
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+// 把 xiaole-img://local/<文件名> 映射到数据目录下的 images 子目录
+function registerImageProtocol() {
+  protocol.handle(IMAGE_SCHEME, (request) => {
+    try {
+      // basename 兜底，防止 ../ 之类的路径穿越读到数据目录外的文件
+      const name = basename(decodeURIComponent(new URL(request.url).pathname))
+      const file = join(imagesDir(), name)
+      if (!existsSync(file)) return new Response('', { status: 404 })
+      const ext = (name.split('.').pop() || '').toLowerCase()
+      return new Response(readFileSync(file), {
+        headers: { 'Content-Type': IMAGE_MIME[ext] || 'application/octet-stream' }
+      })
+    } catch (e) {
+      console.error('[image] 读取图片失败', e)
+      return new Response('', { status: 404 })
+    }
+  })
+}
+
+// 读取 JSON：文件损坏时先备份再返回兜底值，避免整个应用读不出数据
+function readJsonFile(file, fallback) {
+  try {
+    if (!existsSync(file)) return fallback
+    return JSON.parse(readFileSync(file, 'utf-8'))
+  } catch (e) {
+    try {
+      if (existsSync(file)) {
+        const backup = `${file}.corrupt-${Date.now()}.json`
+        copyFileSync(file, backup)
+        console.error(`[data] ${file} 解析失败，已备份为 ${backup}`, e)
+      }
+    } catch (_) {}
+    return fallback
+  }
+}
+
+// 写入 JSON：失败时返回结果对象，而不是抛出导致渲染进程 promise 被拒、按钮点了没反应
+function writeJsonFile(file, data) {
+  try {
+    ensureDataDir()
+    writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data, null, 2), 'utf-8')
+    return { ok: true }
+  } catch (e) {
+    console.error(`[data] 写入 ${file} 失败`, e)
+    return { ok: false, message: (e && e.message) || '写入失败' }
+  }
+}
+
+function asObject(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+}
+
 function handleFileIO() {
   ipcMain.handle('read-notes', () => {
     ensureDataDir()
-    if (!existsSync(NOTES_FILE)) {
-      writeFileSync(NOTES_FILE, JSON.stringify([], null, 2), 'utf-8')
-      return []
-    }
-    return JSON.parse(readFileSync(NOTES_FILE, 'utf-8'))
+    const data = readJsonFile(NOTES_FILE, [])
+    return Array.isArray(data) ? data : []
   })
 
-  ipcMain.handle('write-notes', (_event, notes) => {
-    ensureDataDir()
-    writeFileSync(NOTES_FILE, notes, 'utf-8')
-    return true
-  })
+  ipcMain.handle('write-notes', (_event, notes) => writeJsonFile(NOTES_FILE, notes))
 
   ipcMain.handle('read-settings', () => {
     ensureDataDir()
-    if (!existsSync(SETTINGS_FILE)) {
-      writeFileSync(SETTINGS_FILE, JSON.stringify(DEFAULT_SETTINGS, null, 2), 'utf-8')
-      return DEFAULT_SETTINGS
-    }
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(readFileSync(SETTINGS_FILE, 'utf-8')) }
+    return { ...DEFAULT_SETTINGS, ...asObject(readJsonFile(SETTINGS_FILE, {})) }
   })
 
-  ipcMain.handle('write-settings', (_event, settings) => {
-    ensureDataDir()
-    writeFileSync(SETTINGS_FILE, settings, 'utf-8')
-    return true
-  })
+  ipcMain.handle('write-settings', (_event, settings) => writeJsonFile(SETTINGS_FILE, settings))
 
   ipcMain.handle('read-categories', () => {
     ensureDataDir()
-    if (!existsSync(CATEGORIES_FILE)) {
-      writeFileSync(CATEGORIES_FILE, JSON.stringify(DEFAULT_CATEGORIES, null, 2), 'utf-8')
-      return DEFAULT_CATEGORIES
-    }
-    return JSON.parse(readFileSync(CATEGORIES_FILE, 'utf-8'))
+    const data = readJsonFile(CATEGORIES_FILE, DEFAULT_CATEGORIES)
+    return Array.isArray(data) ? data : DEFAULT_CATEGORIES
   })
 
-  ipcMain.handle('write-categories', (_event, categories) => {
-    ensureDataDir()
-    writeFileSync(CATEGORIES_FILE, categories, 'utf-8')
-    return true
-  })
+  ipcMain.handle('write-categories', (_event, categories) => writeJsonFile(CATEGORIES_FILE, categories))
 
   ipcMain.handle('set-main-always-on-top', (_e, flag) => {
     if (mainWindow) mainWindow.setAlwaysOnTop(!!flag)
@@ -106,6 +166,19 @@ function handleFileIO() {
   })
 
   ipcMain.handle('get-data-dir', () => DATA_DIR)
+
+  // 图片目录：导出备份时用于提示用户一并带走
+  ipcMain.handle('get-images-dir', () => ensureImagesDir())
+
+  // 清理未被任何便签引用的图片：names 由渲染进程按当前便签正文提供，dryRun 时只统计不删除
+  ipcMain.handle('cleanup-orphan-images', (_e, names, dryRun) => {
+    try {
+      return { ok: true, ...cleanupOrphanImages(imagesDir(), names, !!dryRun) }
+    } catch (e) {
+      console.error('[image] 清理未引用图片失败', e)
+      return { ok: false, message: (e && e.message) || '清理失败' }
+    }
+  })
 
   // 修改数据目录：保存配置、创建目录、迁移现有数据文件
   ipcMain.handle('set-data-dir', async (_e, dir) => {
@@ -122,6 +195,12 @@ function handleFileIO() {
         if (existsSync(src) && !existsSync(dst)) {
           copyFileSync(src, dst)
         }
+      }
+      // 图片目录也一并迁移（仅当新目录中不存在时）
+      const srcImages = imagesDir()
+      const dstImages = join(target, 'images')
+      if (existsSync(srcImages) && !existsSync(dstImages)) {
+        cpSync(srcImages, dstImages, { recursive: true })
       }
       writeFileSync(CONFIG_FILE, JSON.stringify({ dataDir: target }, null, 2), 'utf-8')
       // 生效到内存中的路径，后续读写自动指向新目录
@@ -168,20 +247,22 @@ function handleFileIO() {
       const imported = JSON.parse(readFileSync(filePaths[0], 'utf-8'))
       if (!Array.isArray(imported)) return null
       ensureDataDir()
-      const existing = existsSync(NOTES_FILE) ? JSON.parse(readFileSync(NOTES_FILE, 'utf-8')) : []
-      const existingIds = new Set(existing.map((n) => n.id))
-      const merged = [...existing]
+      const existing = readJsonFile(NOTES_FILE, [])
+      const existingList = Array.isArray(existing) ? existing : []
+      const existingIds = new Set(existingList.map((n) => n.id))
+      const merged = [...existingList]
       for (const n of imported) {
-        if (!existingIds.has(n.id)) merged.push(n)
+        if (n && n.id && !existingIds.has(n.id)) merged.push(n)
       }
-      writeFileSync(NOTES_FILE, JSON.stringify(merged, null, 2), 'utf-8')
+      const res = writeJsonFile(NOTES_FILE, merged)
+      if (!res.ok) return null
       return merged
     } catch (e) {
       return null
     }
   })
 
-  // 选择图片，返回 base64 data URL
+  // 选择图片：复制到数据目录的 images 子目录，返回可直接渲染的协议地址（正文里不再存 base64）
   ipcMain.handle('pick-image', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog({
       title: '选择图片',
@@ -189,14 +270,19 @@ function handleFileIO() {
       properties: ['openFile']
     })
     if (canceled || !filePaths.length) return null
-    const filePath = filePaths[0]
-    const buf = readFileSync(filePath)
-    // 限制 2MB
-    if (buf.length > 2 * 1024 * 1024) return { error: 'too-large' }
-    const ext = filePath.split('.').pop().toLowerCase()
-    const mimeMap = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' }
-    const mime = mimeMap[ext] || 'image/png'
-    return { dataUrl: 'data:' + mime + ';base64,' + buf.toString('base64') }
+    const src = filePaths[0]
+    try {
+      const buf = readFileSync(src)
+      if (buf.length > 10 * 1024 * 1024) return { error: 'too-large' }
+      const rawExt = (src.split('.').pop() || '').toLowerCase()
+      const ext = IMAGE_MIME[rawExt] ? rawExt : 'png'
+      const name = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${ext}`
+      writeFileSync(join(ensureImagesDir(), name), buf)
+      return { url: `${IMAGE_SCHEME}://local/${encodeURIComponent(name)}` }
+    } catch (e) {
+      console.error('[image] 保存图片失败', e)
+      return { error: 'save-failed' }
+    }
   })
 
   // 打开独立便签浮窗
@@ -315,13 +401,8 @@ function createTray() {
   }
   buildMenu()
 
-  tray.on('click', () => {
-    if (mainWindow && mainWindow.isVisible()) {
-      mainWindow.hide()
-    } else {
-      showMainWindow()
-    }
-  })
+  // 左键点击：显示并聚焦主窗口（隐藏窗口请用标题栏的最小化 / 关闭按钮）
+  tray.on('click', () => showMainWindow())
 }
 
 function showMainWindow() {
@@ -430,6 +511,7 @@ app.whenReady().then(() => {
   app.setAppUserModelId('com.xiaole.sign')
 
   handleFileIO()
+  registerImageProtocol()
   createTray()
   createWindow(!!process.argv.includes('--hidden'))
   startReminderChecker()

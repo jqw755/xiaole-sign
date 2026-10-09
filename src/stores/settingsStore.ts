@@ -22,12 +22,19 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  async function updateSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
+  // 写盘失败不能让 promise 抛出去（模板里的 @click 直接调用，抛出去就是"点了没反应"）
+  async function updateSetting<K extends keyof Settings>(key: K, value: Settings[K]): Promise<boolean> {
     settings.value[key] = value
-    await saveSettingsToFile(settings.value)
+    try {
+      await saveSettingsToFile(settings.value)
+    } catch (e) {
+      console.error('[settings] 保存设置失败', e)
+      return false
+    }
     if (key === 'openAtLogin') {
       await setOpenAtLogin(value as unknown as boolean)
     }
+    return true
   }
 
   return {

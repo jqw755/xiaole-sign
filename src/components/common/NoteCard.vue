@@ -86,13 +86,15 @@ const isOverdue = computed(() => {
 })
 
 const previewText = computed(() => {
-  const text = props.note.content.replace(/<[^>]*>/g, '').trim()
+  // 字段兜底：外部导入的数据可能缺 content，避免渲染抛错整页失效
+  const text = String(props.note.content || '').replace(/<[^>]*>/g, '').trim()
   return text.length > 80 ? text.slice(0, 80) + '...' : text
 })
 
 const timeAgo = computed(() => {
   const now = new Date().getTime()
-  const updated = new Date(props.note.updatedAt).getTime()
+  const updated = new Date(props.note.updatedAt || 0).getTime()
+  if (isNaN(updated)) return ''
   const diff = now - updated
   const minutes = Math.floor(diff / 60000)
   if (minutes < 1) return '刚刚'

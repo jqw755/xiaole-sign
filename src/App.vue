@@ -1,6 +1,7 @@
 <template>
   <div id="app-root">
-    <router-view />
+    <!-- 用 fullPath 做 key：/edit/A → /edit/B 这类参数跳转会重建页面，避免沿用上一个便签的状态 -->
+    <router-view :key="$route.fullPath" />
   </div>
 </template>
 
@@ -23,15 +24,23 @@ function applyFontSize() {
 }
 
 onMounted(async () => {
-  await notesStore.loadNotes()
-  await notesStore.loadCategories()
-  await settingsStore.loadSettings()
+  // 初始化逐项容错：任一项失败都不能中断后面的主题 / 字体 / 托盘监听
+  try {
+    const loaded = await notesStore.loadNotes()
+    if (!loaded) alert('便签数据读取失败，请检查数据目录')
+    await notesStore.loadCategories()
+    await settingsStore.loadSettings()
+  } catch (e) {
+    console.error('[app] 初始化数据失败', e)
+  }
   applyTheme()
   applyFontSize()
 
   // 托盘「新建便签」：跳转到编辑新便签页
   window.electronAPI?.onNewNote?.(() => {
-    router.push('/edit/new')
+    // 已在新建页则忽略，避免重复导航被中止后看起来「点了没反应」
+    if (router.currentRoute.value.path === '/edit/new') return
+    router.push('/edit/new').catch(() => {})
   })
 })
 

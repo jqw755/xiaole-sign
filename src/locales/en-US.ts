@@ -33,7 +33,12 @@ export const enUS: typeof zhCN = {
   todo_add_placeholder: 'Add an item, press Enter',
   unsaved_confirm: 'You have unsaved content. Leave anyway?',
   no_title: 'Untitled',
-  autosaved: 'Auto-saved',
+  saved_hint: 'Saved',
+  save_failed: 'Save failed. Check that the data folder is writable.',
+  op_failed: 'Operation failed. Check that the data folder is writable.',
+  delete_confirm_soft: 'Deleted notes can be restored from Trash. Delete anyway?',
+  delete_failed: 'Delete failed. Check that the data folder is writable.',
+  restored_on_save: 'This note was in the Trash and has been restored by saving.',
 
   group_general: 'General',
   group_appearance: 'Appearance',
@@ -61,6 +66,8 @@ export const enUS: typeof zhCN = {
   font_large: 'Large',
   export_to_file: 'Backup to file',
   import_from_file: 'Restore from file',
+  setting_cleanup_images: 'Clean up unused images',
+  cleanup_images_value: 'Remove orphans',
 
   cat_count_suffix: '',
   cat_notes_under: 'notes',

@@ -35,7 +35,12 @@ export const zhCN = {
   todo_add_placeholder: '添加待办项，回车确认',
   unsaved_confirm: '有未保存的内容，确定离开吗？',
   no_title: '无标题',
-  autosaved: '已自动保存',
+  saved_hint: '已保存',
+  save_failed: '保存失败，请检查数据目录是否可写',
+  op_failed: '操作失败，请检查数据目录是否可写',
+  delete_confirm_soft: '删除后可在回收站中恢复，确定删除吗？',
+  delete_failed: '删除失败，请检查数据目录是否可写',
+  restored_on_save: '该便签在回收站中，已随保存恢复到便签列表',
 
   // 设置页
   group_general: '常规',
@@ -64,6 +69,8 @@ export const zhCN = {
   font_large: '大',
   export_to_file: '备份到文件',
   import_from_file: '从文件恢复',
+  setting_cleanup_images: '清理未引用图片',
+  cleanup_images_value: '删除孤儿图片',
 
   // 分类页
   cat_count_suffix: '条',

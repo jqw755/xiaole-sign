@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   writeCategories: (categories) => ipcRenderer.invoke('write-categories', categories),
   setMainAlwaysOnTop: (flag) => ipcRenderer.invoke('set-main-always-on-top', flag),
   getDataDir: () => ipcRenderer.invoke('get-data-dir'),
+  getImagesDir: () => ipcRenderer.invoke('get-images-dir'),
+  cleanupOrphanImages: (names, dryRun) => ipcRenderer.invoke('cleanup-orphan-images', names, dryRun),
   setDataDir: (dir) => ipcRenderer.invoke('set-data-dir', dir),
   openDataDir: () => ipcRenderer.invoke('open-data-dir'),
   onNewNote: (callback) => ipcRenderer.on('new-note', () => callback())

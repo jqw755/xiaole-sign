@@ -85,13 +85,6 @@
         :showArrow="true"
         @click="cycleFontSize"
       />
-      <SettingRow
-        icon-name="排序"
-        :label="t('setting_sort')"
-        :value="sortLabel"
-        :showArrow="true"
-        @click="cycleSort"
-      />
     </div>
 
     <!-- 同步与备份 -->
@@ -110,6 +103,13 @@
         :value="t('import_from_file')"
         :showArrow="true"
         @click="manualImport"
+      />
+      <SettingRow
+        icon-name="删除"
+        :label="t('setting_cleanup_images')"
+        :value="t('cleanup_images_value')"
+        :showArrow="true"
+        @click="cleanupImages"
       />
     </div>
 
@@ -156,7 +156,7 @@
 import { computed, ref, onMounted } from 'vue'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useNotesStore } from '@/stores/notesStore'
-import { exportNotes, importNotes, getDataDir, setDataDir as setDataDirApi, setMainAlwaysOnTop, openDataDir as openDataDirApi } from '@/utils/storage'
+import { exportNotes, importNotes, getDataDir, getImagesDir, cleanupOrphanImages, setDataDir as setDataDirApi, setMainAlwaysOnTop, openDataDir as openDataDirApi } from '@/utils/storage'
 import { useI18n } from '@/locales'
 import TopBar from '@/components/common/TopBar.vue'
 import BottomNav from '@/components/common/BottomNav.vue'
@@ -179,15 +179,6 @@ const fontSizeLabel = computed(() => {
     large: t('font_large')
   }
   return map[settingsStore.settings.fontSize] || t('font_standard')
-})
-
-const sortLabel = computed(() => {
-  const map: Record<string, string> = {
-    recent: t('sort_recent'),
-    created: t('sort_created'),
-    title: t('sort_title')
-  }
-  return map[settingsStore.settings.sortBy] || t('sort_recent')
 })
 
 onMounted(async () => {
@@ -237,12 +228,6 @@ function cycleFontSize() {
   settingsStore.updateSetting('fontSize', sizes[(idx + 1) % sizes.length])
 }
 
-function cycleSort() {
-  const sorts: Array<'recent' | 'created' | 'title'> = ['recent', 'created', 'title']
-  const idx = sorts.indexOf(settingsStore.settings.sortBy)
-  settingsStore.updateSetting('sortBy', sorts[(idx + 1) % sorts.length])
-}
-
 async function handleAlwaysOnTop(v: boolean) {
   await settingsStore.updateSetting('windowAlwaysOnTop', v)
   await setMainAlwaysOnTop(v)
@@ -250,7 +235,18 @@ async function handleAlwaysOnTop(v: boolean) {
 
 async function manualBackup() {
   const ok = await exportNotes()
-  alert(ok ? '备份成功' : '备份已取消或失败')
+  if (!ok) {
+    alert('备份已取消或失败')
+    return
+  }
+  // 图片是独立文件，不包含在导出的 json 里，必须提醒用户一并带走
+  const dir = await getImagesDir()
+  alert(
+    '备份成功。\n\n' +
+      '注意：便签里的图片不在这个备份文件中，它们单独存放在本机目录：\n' +
+      `${dir}\n\n` +
+      '请把该文件夹一并复制带走，否则换机器恢复后图片将无法显示。'
+  )
 }
 
 async function manualImport() {
@@ -259,8 +255,46 @@ async function manualImport() {
     alert('导入已取消或失败')
     return
   }
-  await notesStore.loadNotes()
+  // 重新读取失败时如实提示，避免显示"导入完成"却看不到数据
+  if (!(await notesStore.loadNotes())) {
+    alert('导入完成，但重新读取数据失败，请重启应用后查看')
+    return
+  }
   alert(`导入完成，当前共 ${merged.length} 条便签`)
+}
+
+// 清理未被任何便签引用的图片文件：先统计给用户看，确认后再真删
+async function cleanupImages() {
+  // 便签还没成功加载过就不允许清理，避免"读取失败导致便签为空"被误判成没有引用，把图片全删掉
+  if (!notesStore.loaded) {
+    alert('便签数据尚未成功读取，为避免误删图片，已取消清理')
+    return
+  }
+  const names = notesStore.getReferencedImageNames()
+  const preview = await cleanupOrphanImages(names, true)
+  if (!preview.ok) {
+    alert('统计失败：' + (preview.message || '未知错误'))
+    return
+  }
+  if (preview.count === 0) {
+    alert('没有未被引用的图片，无需清理')
+    return
+  }
+  if (!confirm(`将删除 ${preview.count} 个未被任何便签引用的图片（约 ${formatSize(preview.bytes)}），删除后无法恢复，确定吗？`)) {
+    return
+  }
+  const res = await cleanupOrphanImages(names, false)
+  if (!res.ok) {
+    alert('清理失败：' + (res.message || '未知错误'))
+    return
+  }
+  alert(`已清理 ${res.count} 个图片，释放约 ${formatSize(res.bytes)}${res.failed ? `，${res.failed} 个删除失败` : ''}`)
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 </script>
 
